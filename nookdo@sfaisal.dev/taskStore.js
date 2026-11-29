@@ -1,6 +1,7 @@
 // Nookdo — persistent task storage (~/.local/share/nookdo/tasks.json)
 
 import GLib from 'gi://GLib';
+import Gio from 'gi://Gio';
 
 const FILE_VERSION = 1;
 
@@ -22,61 +23,88 @@ function normalize(raw) {
 
 export class TaskStore {
     constructor() {
-        this._dir = GLib.build_filenamev([GLib.get_user_data_dir(), 'nookdo']);
-        this._path = GLib.build_filenamev([this._dir, 'tasks.json']);
+        this._file = Gio.File.new_for_path(
+            GLib.build_filenamev([GLib.get_user_data_dir(), 'nookdo', 'tasks.json']));
         this.tasks = [];
-        this._migrateLegacy();
-        this._load();
+        this.loaded = false;
+        this._saving = false;
+        this._saveAgain = false;
+        this._cancellable = new Gio.Cancellable();
     }
 
     get path() {
-        return this._path;
+        return this._file.get_path();
     }
 
-    // Carry tasks over from the pre-release name ("Glint Tasks").
-    _migrateLegacy() {
-        if (GLib.file_test(this._path, GLib.FileTest.EXISTS))
-            return;
-        const legacy = GLib.build_filenamev([GLib.get_user_data_dir(), 'glint-tasks', 'tasks.json']);
-        if (!GLib.file_test(legacy, GLib.FileTest.EXISTS))
-            return;
-        try {
-            const [ok, bytes] = GLib.file_get_contents(legacy);
-            if (ok) {
-                GLib.mkdir_with_parents(this._dir, 0o755);
-                GLib.file_set_contents(this._path, bytes);
-            }
-        } catch (e) {
-            console.warn(`[Nookdo] Could not migrate old tasks: ${e.message}`);
-        }
+    /** Read tasks without blocking the shell. Resolves once `tasks` is ready. */
+    load() {
+        return new Promise(resolve => {
+            this._file.load_contents_async(this._cancellable, (file, res) => {
+                try {
+                    const [, bytes] = file.load_contents_finish(res);
+                    const data = JSON.parse(new TextDecoder().decode(bytes));
+                    const list = Array.isArray(data) ? data : data?.tasks;
+                    if (Array.isArray(list)) {
+                        this.tasks = list
+                            .filter(t => t && typeof t.text === 'string' && t.text.trim())
+                            .map(normalize);
+                    }
+                } catch (e) {
+                    if (!(e instanceof GLib.Error &&
+                          (e.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND) ||
+                           e.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))))
+                        console.warn(`[Nookdo] Could not read ${this.path}: ${e.message}`);
+                }
+                this.loaded = true;
+                resolve();
+            });
+        });
     }
 
-    _load() {
-        try {
-            const [ok, bytes] = GLib.file_get_contents(this._path);
-            if (!ok)
-                return;
-            const data = JSON.parse(new TextDecoder().decode(bytes));
-            const list = Array.isArray(data) ? data : data?.tasks;
-            if (Array.isArray(list)) {
-                this.tasks = list
-                    .filter(t => t && typeof t.text === 'string' && t.text.trim())
-                    .map(normalize);
-            }
-        } catch (e) {
-            if (!(e instanceof GLib.Error && e.matches(GLib.FileError, GLib.FileError.NOENT)))
-                console.warn(`[Nookdo] Could not read ${this._path}: ${e.message}`);
-        }
-    }
-
+    /** Write tasks asynchronously; overlapping saves are coalesced into one follow-up write. */
     save() {
-        try {
-            GLib.mkdir_with_parents(this._dir, 0o755);
-            const json = JSON.stringify({version: FILE_VERSION, tasks: this.tasks}, null, 2);
-            GLib.file_set_contents(this._path, new TextEncoder().encode(json));
-        } catch (e) {
-            console.error(`[Nookdo] Could not save tasks: ${e.message}`);
+        if (!this.loaded)
+            return;
+        if (this._saving) {
+            this._saveAgain = true;
+            return;
         }
+        this._saving = true;
+        this._saveAgain = false;
+
+        const json = JSON.stringify({version: FILE_VERSION, tasks: this.tasks}, null, 2);
+        const bytes = new GLib.Bytes(new TextEncoder().encode(json));
+        const write = () => {
+            this._file.replace_contents_bytes_async(bytes, null, false,
+                Gio.FileCreateFlags.REPLACE_DESTINATION, null, (file, res) => {
+                    try {
+                        file.replace_contents_finish(res);
+                    } catch (e) {
+                        console.error(`[Nookdo] Could not save tasks: ${e.message}`);
+                    }
+                    this._saving = false;
+                    if (this._saveAgain)
+                        this.save();
+                });
+        };
+
+        // ~/.local/share always exists, so only our own folder may need creating.
+        const dir = this._file.get_parent();
+        dir.make_directory_async(GLib.PRIORITY_DEFAULT, null, (d, res) => {
+            try {
+                d.make_directory_finish(res);
+            } catch (e) {
+                if (!e.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.EXISTS))
+                    console.warn(`[Nookdo] Could not create ${d.get_path()}: ${e.message}`);
+            }
+            write();
+        });
+    }
+
+    /** Stop any pending read. Pending writes are allowed to finish so no data is lost. */
+    destroy() {
+        this._cancellable.cancel();
+        this._cancellable = null;
     }
 
     get(id) {

@@ -208,23 +208,26 @@ class TaskRow {
         this.row.add_child(this._textBox);
         this.row.add_child(this._del);
 
-        this.row.connect('notify::hover', () => {
+        // All row signals are owned by this.actor and released in destroy().
+        this.row.connectObject('notify::hover', () => {
             this._del.ease({
                 opacity: this.row.hover || this._del.has_key_focus() ? 255 : 0,
                 duration: 160,
                 mode: M.EASE_OUT_QUAD,
             });
-        });
-        this._del.connect('key-focus-in', () => (this._del.opacity = 255));
-        this.check.connect('clicked', () => this.popup.toggleTask(this));
-        this._del.connect('clicked', () => this.popup.removeTask(this));
-        this._label.connect('button-press-event', (_a, event) => {
+        }, this.actor);
+        this._del.connectObject(
+            'key-focus-in', () => (this._del.opacity = 255),
+            'clicked', () => this.popup.removeTask(this),
+            this.actor);
+        this.check.connectObject('clicked', () => this.popup.toggleTask(this), this.actor);
+        this._label.connectObject('button-press-event', (_a, event) => {
             if (event.get_click_count() === 2) {
                 this.startEdit();
                 return Clutter.EVENT_STOP;
             }
             return Clutter.EVENT_PROPAGATE;
-        });
+        }, this.actor);
 
         this.sync();
     }
@@ -304,15 +307,17 @@ class TaskRow {
             x_expand: true,
         });
         const ct = this._edit.clutter_text;
-        ct.connect('activate', () => this.finishEdit(true));
-        ct.connect('key-press-event', (_a, event) => {
-            if (event.get_key_symbol() === Clutter.KEY_Escape) {
-                this.finishEdit(false);
-                return Clutter.EVENT_STOP;
-            }
-            return Clutter.EVENT_PROPAGATE;
-        });
-        ct.connect('key-focus-out', () => this.finishEdit(true));
+        ct.connectObject(
+            'activate', () => this.finishEdit(true),
+            'key-press-event', (_a, event) => {
+                if (event.get_key_symbol() === Clutter.KEY_Escape) {
+                    this.finishEdit(false);
+                    return Clutter.EVENT_STOP;
+                }
+                return Clutter.EVENT_PROPAGATE;
+            },
+            'key-focus-out', () => this.finishEdit(true),
+            this._edit);
 
         this._label.hide();
         this._textBox.insert_child_at_index(this._edit, 0);
@@ -329,6 +334,7 @@ class TaskRow {
         const text = this._edit.get_text().trim();
         const edit = this._edit;
         this._edit = null;
+        edit.clutter_text.disconnectObject(edit);
         edit.destroy();
         this._label.show();
         if (commit && text && text !== this.task.text)
@@ -338,8 +344,30 @@ class TaskRow {
     }
 
     destroy() {
+        if (this.destroyed)
+            return;
         this.destroyed = true;
+        if (this._edit) {
+            this._edit.clutter_text.disconnectObject(this._edit);
+            this._edit.destroy();
+            this._edit = null;
+        }
+        this.row.disconnectObject(this.actor);
+        this._del.disconnectObject(this.actor);
+        this.check.disconnectObject(this.actor);
+        this._label.disconnectObject(this.actor);
+        this._bar.destroy();
+        this._checkIcon.destroy();
+        this.check.destroy();
+        this._label.destroy();
+        this._meta.destroy();
+        this._del.destroy();
+        this.row.destroy();
         this.actor.destroy();
+        this._bar = this._checkIcon = this.check = this._label = this._meta = null;
+        this._del = this._textBox = this.row = this.actor = null;
+        this.popup = null;
+        this.task = null;
     }
 }
 
@@ -369,6 +397,7 @@ class NookdoIndicator extends PanelMenu.Button {
         this._autoCloseTimer = 0;
         this._reminderId = 0;
         this._nudge = false;
+        this._destroyed = false;
         this._accent = 'blue';
         this._theme = 'dark';
         this._iface = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
@@ -377,14 +406,21 @@ class NookdoIndicator extends PanelMenu.Button {
         this._buildPanel();
         this._buildPopup();
 
-        for (const task of this._store.sorted(this._doneToBottom))
-            this._createRow(task, -1);
-
         this._watchSettings();
         this._applyAppearance();
         this._refreshMeta(false);
         this._refreshEmpty(false);
         this._restartReminder();
+
+        this._store.load().then(() => {
+            if (this._destroyed)
+                return;
+            for (const task of this._store.sorted(this._doneToBottom))
+                this._createRow(task, -1);
+            this._lastPending = this._store.pendingCount;
+            this._refreshMeta(false);
+            this._refreshEmpty(false);
+        });
     }
 
     get _doneToBottom() {
@@ -1013,7 +1049,7 @@ class NookdoIndicator extends PanelMenu.Button {
 
     _submit() {
         const text = this._entry.get_text().trim();
-        if (!text) {
+        if (!text || !this._store.loaded) {
             Fx.shake(this._addBar);
             return;
         }
@@ -1307,7 +1343,13 @@ class NookdoIndicator extends PanelMenu.Button {
             this._iface.disconnect(id);
         this._ifaceIds = [];
         this._iface = null;
+        this._destroyed = true;
+        for (const row of this._rows.values())
+            row.destroy();
         this._rows.clear();
+        this._store.destroy();
+        this._store = null;
+        this._settings = null;
         super.destroy();
     }
 });
