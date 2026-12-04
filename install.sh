@@ -32,12 +32,23 @@ glib-compile-schemas "$DEST/schemas"
 python3 - "$UUID" "$OLD_UUID" <<'PY'
 import ast, subprocess, sys
 uuid, old = sys.argv[1], sys.argv[2]
-raw = subprocess.check_output(['gsettings', 'get', 'org.gnome.shell', 'enabled-extensions'], text=True).strip()
-lst = [] if raw in ('@as []', '[]') else ast.literal_eval(raw.replace('@as ', ''))
-lst = [x for x in lst if x != old]
-if uuid not in lst:
-    lst.append(uuid)
-subprocess.check_call(['gsettings', 'set', 'org.gnome.shell', 'enabled-extensions', str(lst)])
+
+def get(key):
+    raw = subprocess.check_output(['gsettings', 'get', 'org.gnome.shell', key], text=True).strip()
+    return [] if raw in ('@as []', '[]') else ast.literal_eval(raw.replace('@as ', ''))
+
+def put(key, lst):
+    subprocess.check_call(['gsettings', 'set', 'org.gnome.shell', key, str(lst)])
+
+enabled = [x for x in get('enabled-extensions') if x != old]
+if uuid not in enabled:
+    enabled.append(uuid)
+put('enabled-extensions', enabled)
+
+# An entry in disabled-extensions overrides the enabled list, so clear it too.
+disabled = get('disabled-extensions')
+if uuid in disabled:
+    put('disabled-extensions', [x for x in disabled if x != uuid])
 PY
 gsettings set org.gnome.shell disable-user-extensions false
 

@@ -21,7 +21,7 @@
 .nookdo-title { font-size: 16.5pt; font-weight: 800; }
 .nookdo-subtitle { font-size: 9.5pt; padding-top: 3px; }
 .nookdo-ring { width: 62px; height: 62px; }
-.nookdo-ring-label { font-size: 9.5pt; font-weight: 800; }
+.nookdo-ring-label { font-size: 9.5pt; font-weight: 800; font-feature-settings: "tnum"; }
 
 .nookdo-addbar { spacing: 6px; padding: 5px 5px 5px 14px; border-radius: 15px; border-width: 1px; border-style: solid; transition-duration: 200ms; }
 .nookdo-entry, .nookdo-entry:focus, .nookdo-entry:hover {

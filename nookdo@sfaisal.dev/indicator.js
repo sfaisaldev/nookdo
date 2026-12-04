@@ -815,10 +815,8 @@ class NookdoIndicator extends PanelMenu.Button {
         this._titles.opacity = 0;
         this._titles.translation_y = 8;
         this._titles.ease({opacity: 255, translation_y: 0, duration: 420, delay: 40, mode: M.EASE_OUT_EXPO});
-        this._ringWrap.scale_x = this._ringWrap.scale_y = 0.6;
-        this._ringWrap.opacity = 0;
-        this._ringWrap.ease({scale_x: 1, scale_y: 1, opacity: 255, duration: 520, delay: 80, mode: M.EASE_OUT_BACK});
-        this._animateRing(this._ratio(), 0);
+        // The ring shows its current value straight away; it only animates when the value changes.
+        this._animateRing(this._ratio(), this._ratio());
 
         for (const [i, actor] of [this._addBar, this._tabsWrap].entries()) {
             actor.opacity = 0;
