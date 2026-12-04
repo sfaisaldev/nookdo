@@ -72,7 +72,7 @@
 
 
 /* ---------- dark palette ---------- */
-.nookdo-menu.nookdo-dark .popup-menu-content { background-color: #1e1e22; border: 1px solid rgba(255, 255, 255, 0.08); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45); }
+.nookdo-menu.nookdo-dark .popup-menu-content { background-color: #1e1e22; border: 1px solid rgba(255, 255, 255, 0.08); box-shadow: none; }
 .nookdo-dark.nookdo-root { color: #f3f3f5; }
 .nookdo-dark .nookdo-title, .nookdo-dark .nookdo-ring-label, .nookdo-dark .nookdo-nudge-title, .nookdo-dark .nookdo-empty-title { color: #f3f3f5; }
 .nookdo-dark .nookdo-subtitle, .nookdo-dark .nookdo-nudge-text, .nookdo-dark .nookdo-toast-label { color: rgba(255, 255, 255, 0.6); }
@@ -106,7 +106,7 @@
 
 
 /* ---------- light palette ---------- */
-.nookdo-menu.nookdo-light .popup-menu-content { background-color: #ffffff; border: 1px solid rgba(0, 0, 0, 0.09); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16); }
+.nookdo-menu.nookdo-light .popup-menu-content { background-color: #ffffff; border: 1px solid rgba(0, 0, 0, 0.09); box-shadow: none; }
 .nookdo-light.nookdo-root { color: #1d1d21; }
 .nookdo-light .nookdo-title, .nookdo-light .nookdo-ring-label, .nookdo-light .nookdo-nudge-title, .nookdo-light .nookdo-empty-title { color: #1d1d21; }
 .nookdo-light .nookdo-subtitle, .nookdo-light .nookdo-nudge-text, .nookdo-light .nookdo-toast-label { color: rgba(0, 0, 0, 0.58); }
